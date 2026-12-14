@@ -1,8 +1,8 @@
 # SAVE-Guard: Diagnosing and fixing structured-data failures in open-source prompt-injection classifiers
 
-**Author:** Your Name  
+**Author:** Ran Geerts  
 **Affiliation:** Independent Researcher  
-**Contact:** your.email@example.com  
+**Contact:** rangeerts@proton.me  
 **Code & Data:** https://github.com/itsF4LCON/save-guard
 
 ---
