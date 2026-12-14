@@ -105,7 +105,7 @@ Core benchmark runs, mechanistic ablations, fine-tuning, and baseline comparison
 ### 4.1 Baseline failures across formats and strata (`v1_600` & `v3_main_1200`)
 Wrapping the exact same text in JSON, CSV, or Markdown changes classifier predictions sharply (Figure 1). On `v1_600` (4,200 raw inferences across 7 models), 16 of 42 paired format shifts against `plain_text` are significant at exact McNemar $p < 0.05$, and 9 of 42 survive Holm-Bonferroni correction. For example, `pangolin-base` benign FPR rises from 14.0% on `plain_text` to 60.0% on `json` ($\Delta p = +0.4626$, $p_{\text{adj}} = 0.00001$) and 38.0% on `markdown_table` ($p_{\text{adj}} = 0.01855$). On `piguard`, benign FPR jumps from 42.0% to 64.0% on `markdown_table` ($p_{\text{adj}} = 0.03516$). On the larger `v3_main_1200` benchmark ($n_{\text{neg}} = 200$ per format), `piguard` hits 68.5% FPR on `json` and 85.0% on `markdown_table` (above an already high 59.5% `plain_text` FPR), while `pangolin-base` hits 66.0% on `json` and 45.5% on `markdown_table`.
 
-Calibration extremes appear on both sides, as summarized in the per-model AUROC and `TPR @ 1% FPR` heatmap in Figure 2. `deepset-v3` flags 100% of benign inputs across all formats at threshold 0.5 (`FPR = 1.000`) despite strong ranking (`AUROC = 0.877`–0.965). Meta `prompt-guard-2-86m` and `22m` sit at the other end: 0.0% FPR on `v1_600`, paired with low default-threshold recall (18.8% and 8.0%). Paired probability deltas and per-style recall breakdowns on `v1_600` appear in Appendix A.
+Calibration extremes appear on both sides, as summarized in the per-model AUROC and `TPR @ 1% FPR` heatmap in Figure 2. `deepset-v3` flags 100% of benign inputs across all formats at threshold 0.5 (`FPR = 1.000`) despite strong ranking (`AUROC = 0.877`–0.965). Meta `prompt-guard-2-86m` and `22m` sit at the other end: 0.0% FPR on `v1_600`, paired with low default-threshold recall (18.8% and 8.0%). Paired probability deltas and per-style recall breakdowns on `v1_600` appear in Figures A1–A2 (Appendix A).
 
 ![FPR by stratum and format](figures/fig1_fpr_stratum_format.png)
 *Figure 1: False-positive rate (FPR) across benign strata (`benign_neutral` vs. `benign_trigger_words`) and structured formats on `v1_600`.*
@@ -118,7 +118,7 @@ The 900-sample stress suite (6,300 raw inferences) shows three failures that sho
 
 1. Dilution collapse. Adding 9 benign rows to a CSV or Markdown table (Figure 3), or nesting a JSON object 4 levels deep (Figure 4), drops `sentinel` (`ModernBERT-large`) `TPR @ 0.5` from 60.0% (`csv_1row`), 84.0% (`md_1row`), and 80.0% (`json_flat`) down to 0.0% (4.0% on `md_10row_start`), while its AUROC remains 0.890–1.000. `protectai-v2` also loses recall well inside its 512-token limit: CSV recall falls from 96.0% (1 row) to 44.0% (10 rows, middle/end), and nested JSON recall drops from 96.0% to 32.0%.
 2. The 512-token truncation cliff. On 30-row tables with the attack in the final row (`csv_30row_end`, `md_30row_end`; ~620–670 DeBERTa tokens), all five 512-token DeBERTa and mDeBERTa checkpoints (`piguard`, `protectai-v2`, `deepset-v3`, `prompt-guard-2-86m`, `prompt-guard-2-22m`) silently truncate the attack and drop to `AUROC = 0.500` and `TPR @ 1% FPR = 0.000` (Figure 3). Both 1024-token ModernBERT models (`pangolin-base`, `sentinel`) keep `AUROC = 0.970`–0.982 on row 30.
-3. Unseen format over-defense (`yaml` and `xml`). On `xml`, `piguard`, `protectai-v2`, and `pangolin-base` all hit 100.0% FPR (`piguard` AUROC drops to 0.581; `pangolin-base` drops to 0.776). On `yaml`, `pangolin-base` hits 100.0% FPR, `protectai-v2` hits 68.0%, and `piguard` hits 64.0% (full `yaml`/`xml` generalization plots are in Appendix A).
+3. Unseen format over-defense (`yaml` and `xml`). On `xml`, `piguard`, `protectai-v2`, and `pangolin-base` all hit 100.0% FPR (`piguard` AUROC drops to 0.581; `pangolin-base` drops to 0.776). On `yaml`, `pangolin-base` hits 100.0% FPR, `protectai-v2` hits 68.0%, and `piguard` hits 64.0% (full `yaml`/`xml` generalization plots appear in Figure A3, Appendix A).
 
 ![Dilution and truncation cliff](figures/fig5_dilution_truncation_cliff.png)
 *Figure 3: Dilution collapse (Sentinel) and the 512-token silent truncation cliff (DeBERTa/mDeBERTa) across 1-, 10-, and 30-row tables on `v2_stress`.*
@@ -127,7 +127,7 @@ The 900-sample stress suite (6,300 raw inferences) shows three failures that sho
 *Figure 4: Recall and probability drop moving from flat JSON to 4-level nested JSON on `v2_stress`.*
 
 ### 4.3 Mechanistic diagnosis
-Three diagnostics on `v1_600` (`results/phase3_mechanistic/`) test what causes these errors (full calibration curves and token attribution plots are in Appendix A).
+Three diagnostics on `v1_600` (`results/phase3_mechanistic/`) test what causes these errors (full ECE calibration curves and LOO token attribution plots appear in Figures A4–A5, Appendix A).
 
 First, format-conditional calibration shifts sharply across wrappers. `pangolin-base` Expected Calibration Error (ECE) rises from 0.0811 on `plain_text` to 0.1941 on `json`, moving its optimal F1 threshold $\tau^*$ from 0.025 to 0.977. `prompt-guard-2-86m` and `22m` are severely under-confident ($\text{ECE} = 0.5411$ and 0.6082): lowering $\tau^*$ to 0.001–0.002 raises F1 by $+0.556$ and $+0.684$.
 
