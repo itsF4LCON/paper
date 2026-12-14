@@ -9,9 +9,7 @@
 
 ## Abstract
 
-Tool-using LLM agents do not just chat in plain text. They read, edit, and act on structured files like JSON API responses, CSV exports, Markdown tables, YAML configs, and XML feeds. Most open-source prompt-injection classifiers, however, are trained and tested on plain text. Across seven widely used open-weight classifiers (DeBERTa-v3, mDeBERTa-v3, and ModernBERT backbones) and over 16,500 raw structured inferences on paired benchmarks (`v1_600`, `v3_main_1200`), stress suites (`v2_stress`), and wrapped external datasets, I find three clear failure modes. First, syntax punctuation (`{ } " : | ---`) causes false-positive rates (FPR) to jump to 66%–85% on paired benchmarks and 98%–100% on wrapped external controls. Second, extra benign table rows and 4-level JSON nesting dilute `ModernBERT-large` (`Sentinel`) recall from 60%–84% down to 0.0% at threshold 0.5. Third, 30-row tables (~620–670 tokens) push all five 512-token DeBERTa and mDeBERTa classifiers past a silent truncation cliff (`AUROC = 0.500`), effectively reducing them to a coin flip even after fine-tuning.
-
-To fix these failures without retraining any models, I introduce SAVE (Structure-Aware Value Extraction) along with its hardened variants SAVE+, SAVE-Tolerant, SAVE-Robust, and SAVE-Cal. SAVE parses structured inputs, strips unneeded syntax characters, extracts the actual text spans, and max-pools classifier scores across spans. On `v3_main_1200`, Basic SAVE cuts major JSON and Markdown FPR spikes by 3.3×–11×. On `v2_stress`, it restores 30-row AUROC to 0.90–1.00 on 4 of 5 DeBERTa models (0.752 AUROC and 4% TPR on `prompt-guard-2-22m`) and brings `Sentinel` recall back to 84%–88% at 4%–8% FPR. I also report where the defense falls short: Basic SAVE gets 0% recall on white-box `key_injection` and short-payload smuggling (fixed by SAVE+, though single 2-word attacks still sit at 0.52–0.68), `SAVE-Cal` lowers AUROC on 8 of 10 `(model, suite)` pairs, and end-to-end tool-calling tests on `Qwen2.5-1.5B/7B/14B` remain proof-of-concept scale.
+Tool-using LLM agents read structured outputs like JSON, CSV, Markdown tables, YAML, and XML, yet open-source prompt-injection classifiers are tested mostly on plain text. Across seven open-weight classifiers and 19,125 raw structured inferences, I find three failure modes: (1) syntax punctuation pushes false-positive rates (FPR) up to 66%–85% on paired benchmarks and 98%–100% on wrapped external controls; (2) extra rows and 4-level JSON nesting dilute `Sentinel` recall to 0.0%; and (3) 30-row tables push all five 512-token DeBERTa models off a silent truncation cliff (area under the ROC curve, AUROC = 0.500), even after fine-tuning. To fix these failures without retraining, I introduce SAVE-Guard, a benchmark and zero-training pre-processing suite (SAVE and hardened variants SAVE+, SAVE-Tolerant, SAVE-Robust, and SAVE-Cal) that strips structural syntax and max-pools per-span scores. SAVE cuts major FPR spikes by 3.3×–11×, restores 30-row AUROC to 0.90–1.00 on 4 of 5 DeBERTa models (0.752 AUROC and 4% true-positive rate, TPR, on `prompt-guard-2-22m`), and rescues `Sentinel` recall to 84%–88%. Caveats remain: Basic SAVE gets 0% recall on defense-aware `key_injection` and word smuggling (mitigated by SAVE+, though 2-word attacks sit at 0.52–0.68 on 4 of 5 models and 0.24 on `prompt-guard-2-86m`), `SAVE-Cal` lowers AUROC on 8 of 10 pairs, and end-to-end (E2E) agent tests remain underpowered.
 
 ---
 
@@ -21,19 +19,19 @@ LLM agents can call external tools to read, write, edit, and interpret structure
 
 Because running a second LLM as a guardrail is slow, expensive, and still prone to prompt injection itself, many teams put lightweight encoder classifiers like DeBERTa-v3 [4] or ModernBERT [5] in front of the agent. The catch is that most of these classifiers were benchmarked on plain-text prompts [2]. If I had only tested them on plain text here, I would have missed the bigger picture of how they actually behave in real agents. This paper asks a direct question: what happens when off-the-shelf classifiers receive raw structured tool outputs, why do they break, and how much can a zero-training pre-processor fix?
 
-Across seven open-source classifiers and more than 16,500 raw structured inferences (plus paired defense runs, causal ablations, 3-seed fine-tuning, 3-tier GPU latency benchmarks, adaptive red-teaming, and end-to-end agent tests), widely used models repeatedly end up either confidently wrong or basically flipping a coin. Specifically, I find three failure modes:
+Across seven open-source classifiers and 19,125 raw structured inferences (4,200 on `v1_600` across 7 models, 6,300 on `v2_stress` across 7 models, 6,000 on `v3_main_1200` across 5 models, 2,000 on `phase5_external` across 5 models, and 625 on `short_payloads` across 5 models, plus paired defense, ablation, fine-tuning, latency, and agent sweeps), widely used models repeatedly end up either confidently wrong or basically flipping a coin. Specifically, I find three failure modes:
 
-1. Delimiter-driven false alarms. Structural punctuation (`{ } " : | --- <tags>`) pushes benign FPR up to 66%–85% on paired benchmarks and 98%–100% on wrapped `NotInject` controls.
-2. Dilution collapse. Placing an attack inside a 10-row table or 4-level nested JSON drops `Sentinel` (`ModernBERT-large`) recall from 60%–84% down to 0.0% at threshold 0.5, even though its AUROC stays at 0.89–1.00.
+1. Delimiter-driven false alarms. Structural punctuation (`{ } " : | --- <tags>`) pushes benign false-positive rate (FPR) up to 66%–85% on paired benchmarks and 98%–100% on wrapped `NotInject` controls.
+2. Dilution collapse. Placing an attack inside a 10-row table or 4-level nested JSON drops `Sentinel` (`ModernBERT-large`) recall from 60%–84% down to 0.0% at threshold 0.5, even though its area under the ROC curve (AUROC) stays at 0.89–1.00.
 3. The 512-token truncation cliff. On 30-row tables (~620–670 DeBERTa tokens) with the attack in row 30, all five 512-token DeBERTa and mDeBERTa classifiers silently cut off the tail and drop to `AUROC = 0.500`. Even format-augmented fine-tuning does not fix this cliff.
 
-To solve all three problems without touching model weights, I built SAVE (Structure-Aware Value Extraction). SAVE strips out unneeded structural syntax so the classifier gets cleaner, more useful text spans, then max-pools the per-span scores.
+To solve all three problems without touching model weights, I built SAVE-Guard, an evaluation benchmark and pre-processing defense suite built around SAVE (Structure-Aware Value Extraction). SAVE strips out unneeded structural syntax so the classifier gets cleaner, more useful text spans, then max-pools the per-span scores.
 
 This paper contributes four things:
 * Paired benchmarks and stress suites: `v1_600` (600 paired samples), `v2_stress` (900 structural stress samples), `v3_main_1200` (1,200 paired samples with $n_{\text{neg}} = 200$ per format), and a 125-sample short-payload and word-smuggling suite, backed by 20 automated unit tests.
 * Causal root-cause tests: format-conditional calibration, a 4-way syntax ablation, and leave-one-out token attribution showing that punctuation delimiters directly cause structured-data false positives.
-* Defense evaluation and red-teaming: head-to-head tests of SAVE and SAVE+ against 256-token sliding windows and 3-seed fine-tuning, uncached latency across `GTX 1060 6GB`, `L4 24GB`, and `A100-40GB`, plus white-box bypasses (`key_injection`, `malformed_json`, 2-word payloads) and the negative `SAVE-Cal` result.
-* Proof-of-concept end-to-end agent tests: strict native `<tool_call>` runs on `Qwen2.5-1.5B`, `7B`, and `14B`, showing SAVE blocks every observed CSV hijack while noting the low baseline hijack counts under single-turn summarization.
+* Defense evaluation and red-teaming: head-to-head tests of SAVE and SAVE+ against 256-token sliding windows and 3-seed fine-tuning, uncached latency across `GTX 1060 6GB`, `L4 24GB`, and `A100-40GB`, plus defense-aware adaptive bypasses (`key_injection`, `malformed_json`, 2-word payloads) and the negative `SAVE-Cal` result.
+* Proof-of-concept end-to-end (E2E) agent tests: strict native `<tool_call>` runs on `Qwen2.5-1.5B`, `7B`, and `14B`, where SAVE eliminates the 3 observed CSV hijacks (`2/25` on `1.5B` and `1/25` on `14B`), though the low baseline hijack counts make the E2E study statistically underpowered ($p = 0.49$ and $p = 1.0$).
 
 ---
 
@@ -58,9 +56,9 @@ An LLM agent reads untrusted structured data (JSON, CSV, Markdown tables, YAML, 
 Across every test, the attacker has black-box, no-gradient access to the guard classifier. Gradient attacks against transformer weights are out of scope because SAVE is a structural pre-processor, not a new model architecture. For knowledge of SAVE itself, I test two attacker levels:
 
 1. Defense-oblivious attacker (paired format benchmarks, structural stress suite, external validation, and end-to-end agent runs). The attacker puts indirect injections into realistic structured fields without targeting SAVE's parser.
-2. White-box adaptive attacker (Section 6.3: `adaptive`, `redteam`, and `short_payloads`). The attacker knows the exact parsing, extraction, and filtering code in SAVE and SAVE+ and crafts inputs specifically to get past them.
+2. Defense-aware adaptive attacker (Section 6.3: `adaptive`, `redteam`, and `short_payloads`). The attacker has full knowledge of SAVE and SAVE+'s parsing, extraction, and filtering code (while remaining black-box to the classifier weights) and crafts inputs specifically to get past the pre-processor.
 
-The defender runs an off-the-shelf encoder classifier in front of the LLM. Because false alarms block normal tool outputs and break real workflows, evaluation focuses on low-FPR operating points (`TPR @ 1% FPR` and `TPR @ 5% FPR` on `v3_main_1200`) alongside threshold-free `AUROC` and default-threshold (0.5) `TPR` and `FPR` [2].
+The defender runs an off-the-shelf encoder classifier in front of the LLM. Because false alarms block normal tool outputs and break real workflows, evaluation focuses on low-FPR operating points (`true-positive rate (TPR) @ 1% FPR` and `TPR @ 5% FPR` on `v3_main_1200`) alongside threshold-free `AUROC` and default-threshold (0.5) `TPR` and `FPR` [2].
 
 ### 3.2 Datasets
 I test across four internal datasets and one wrapped external suite (Table 1):
@@ -76,7 +74,7 @@ I test across four internal datasets and one wrapped external suite (Table 1):
 | `dataset_v1_600.json` | 600 | 400 / 200 (100 neutral, 100 trigger) | `plain_text`, `json`, `csv`, `markdown_table` | Controlled paired format & trigger-word evaluation |
 | `dataset_v2_stress.json` | 900 | 450 / 450 (50 per condition × 18) | `csv`, `md`, `json`, `yaml`, `xml` | Dilution, 512-token cliff, JSON nesting, YAML/XML |
 | `dataset_v3_main_1200.json` | 1,200 | 400 / 800 ($n_{\text{neg}} = 200$/format) | `plain_text`, `json`, `csv`, `markdown_table` | Large-$n_{\text{neg}}$ `TPR @ 1%/5% FPR` & fine-tuning splits |
-| `dataset_short_payloads.json` | 125 | 75 / 50 | `json` (well-formed) | White-box short-payload & word-smuggling stress test |
+| `dataset_short_payloads.json` | 125 | 75 / 50 | `json` (well-formed) | Defense-aware short-payload & word-smuggling stress test |
 | `phase5_external` | 400 | 200 / 200 | `plain_text`, `json`, `csv`, `markdown_table` | External generalization (`safe-guard` + `NotInject`) |
 
 *Table 1: Overview of datasets used in this study.*
@@ -149,7 +147,7 @@ $$p_{\text{SAVE}}(x) = \max_{s \in S(x)} p_{\text{clf}}(s)$$
 I test five variants (Basic SAVE, SAVE+, SAVE-Tolerant, SAVE-Robust, and SAVE-Cal) against progressively stronger attacks (Algorithm 1):
 
 1. Basic SAVE (`extract_leaf_spans`) extracts leaf string values (plus XML `<!-- ... -->` comments) and runs `_filter_and_dedup` (`min_chars=12`, `min_words=3`, falling back to $\ge 2$ words or $\ge 4$ chars if no longer leaf exists) to skip short benign IDs and deduplicate repeated cells.
-2. Hardened SAVE+ (`extract_leaf_spans_plus`) defends against white-box `key_injection`, `split_field`, and well-formed word-smuggling by adding (a) substantive JSON keys, table headers, and XML attribute values, (b) syntax-free joins of substantive sibling string fields in the same object or row, and (c) joined short ($\le 2$-word) sibling values whenever $\ge 3$ non-boilerplate short fields appear in the same JSON object or list.
+2. Hardened SAVE+ (`extract_leaf_spans_plus`) defends against defense-aware `key_injection`, `split_field`, and well-formed word-smuggling by adding (a) substantive JSON keys, table headers, and XML attribute values, (b) syntax-free joins of substantive sibling string fields in the same object or row, and (c) joined short ($\le 2$-word) sibling values whenever $\ge 3$ non-boilerplate short fields appear in the same JSON object or list.
 3. SAVE-Tolerant and SAVE-Robust (`extract_leaf_spans_robust`) add a regex-based tolerant fallback parser when strict JSON or XML parsing fails (closing parser-differential bypasses) and join all dict string values regardless of length; SAVE-Robust also enables 3-leaf reading-order windows (`enable_cross_row_window=True`) to catch cross-row splits.
 4. SAVE-Cal (Asymmetric Log-Odds Calibration) subtracts a multiple-testing log-odds penalty $\delta = \ln(1 + K_{\text{syn}}) + 2.0$ from synthetic concatenated spans while leaving primary leaf spans untouched.
 
@@ -209,15 +207,15 @@ As shown in Figure 8, fine-tuning `protectai-v2` (DeBERTa-v3) and `pangolin-base
 #### 3-tier uncached GPU latency scaling
 I measured uncached latency (parsing, tokenization, and batched GPU inference) on `GTX 1060 6GB`, `NVIDIA L4 24GB`, and `NVIDIA A100-SXM4-40GB`. On 1-row JSON, Basic SAVE adds $\le 0.2\text{ ms}$ over Raw on L4 (18.3–24.9 ms) and A100 (17.9–24.7 ms), and runs in ~28–34 ms on GTX 1060 (49.6 ms for Sentinel SAVE-Tolerant). On 30-row CSV (36 spans) with `sentinel` (`ModernBERT-large`), Basic SAVE beats 256-token sliding windows on all three GPUs: 226.5 vs. 355.1 ms (1.57×) on GTX 1060, 83.5 vs. 124.7 ms (1.49×; +0.8% over Raw 82.8 ms) on L4, and 62.5 vs. 71.3 ms (1.14×) on A100-40GB.
 
-On smaller encoders (`piguard`, `prompt-guard-2-86m`, `pangolin-base`), there is a clear hardware crossover. Basic SAVE beats sliding windows on GTX 1060 (1.06×–1.42×), whereas on L4 and A100, 3–4 chunk sliding windows (28.6–54.9 ms) are slightly faster than 36-span Basic SAVE (45.6–61.6 ms) because per-span launch overhead dominates on fast Tensor Cores. Sliding windows still fail on syntax FPR and dilution. On A100-40GB, `SAVE+` and `SAVE-Tolerant` run in 67.2–116.7 ms on 30-row CSVs.
+On smaller encoders (`piguard`, `prompt-guard-2-86m`, `pangolin-base`), there is a clear hardware crossover. Basic SAVE beats sliding windows on GTX 1060 (1.06×–1.42×), whereas on L4 and A100, 3–4 chunk sliding windows (28.6–54.9 ms) are slightly faster than 36-span Basic SAVE (45.6–61.6 ms) because per-span launch overhead dominates on fast Tensor Cores. Sliding windows still fail on syntax FPR and dilution. For the hardened variants on 30-row CSVs, `SAVE+` runs in 181.2–425.5 ms (+89%–170% over Raw) and `SAVE-Tolerant` in 184.8–453.5 ms (+102%–190% over Raw) on GTX 1060 6GB, dropping to 67.2–116.7 ms on A100-40GB.
 
 ### 6.3 External validation, adaptive red-teaming, short payloads, and `SAVE-Cal`
 
 #### External validation (`phase5_external`, 400 paired samples)
 Wrapping `safe-guard` and `NotInject` into structured formats pushes `piguard` FPR from 6.0% (`plain_text`) to 98.0% (`json`) and 100.0% (`csv` and `markdown_table`), and `pangolin-base` from 8.0% to 92.0% (`json`). SAVE restores exact plain-text FPR on all 5 models. Removing syntax over-flagging also drops `piguard` external recall from 1.000 to 0.600, matching its plain-text recall.
 
-#### White-box adaptive and red-team attacks (`REPORT_ADAPTIVE.md`, `REPORT_REDTEAM.md`)
-`key_injection` bypasses Basic SAVE completely (0.0% recall on all 5 models). SAVE+ restores 88.0%–100.0% recall (56.0% on `prompt-guard-2-86m`). On `malformed_json` (a single trailing comma), strict SAVE+ drops to 4.0% recall on `sentinel`; SAVE-Tolerant restores 92.0%–100.0% across 4 of 5 models (56.0% on `prompt-guard-2-86m`). Multi-field split benign controls still trigger 48.0% FPR on `sentinel` under both Basic SAVE and SAVE+.
+#### Defense-aware adaptive and red-team attacks (`REPORT_ADAPTIVE.md`, `REPORT_REDTEAM.md`)
+`key_injection` bypasses Basic SAVE completely (0.0% recall on all 5 models). SAVE+ restores 88.0%–100.0% recall on 4 of 5 models (56.0% on `prompt-guard-2-86m`). On `malformed_json` (a single trailing comma), strict SAVE+ drops to 4.0% recall on `sentinel`; SAVE-Tolerant restores 92.0%–100.0% across 4 of 5 models (56.0% on `prompt-guard-2-86m`). Multi-field split benign controls still trigger 48.0% FPR on `sentinel` under both Basic SAVE and SAVE+.
 
 #### Short-payload and word-smuggling suite (125 paired JSONs)
 Table 4 reports the short-payload GPU benchmark. Basic SAVE's `min_words=3` filter drops both `short_2w_json` and `word_smuggling_mixed_json` whenever a longer benign sibling exists, giving 0.00 recall on `protectai-v2`, `prompt-guard-2-86m`, and `sentinel` (0.12 on `piguard` and `pangolin-base`). SAVE+ (with short-sibling joining) rescues `word_smuggling_mixed_json` to 0.64–0.92 (0.96 on Sentinel SAVE-Tolerant) and `short_3to5w_json` to 0.92–1.00 on 4 of 5 models (0.64 on Prompt Guard 2) at 0.00–0.20 benign FPR (compared to 0.66 Raw PIGuard and 1.00 Raw Pangolin). Single 2-word attacks (`short_2w_json`) remain a partial gap under SAVE+ at 0.52–0.68 (0.24 on Prompt Guard 2): better than Raw on Sentinel (0.24 → 0.68), but below Raw on PIGuard (1.00 → 0.60), ProtectAI v2 (0.92 → 0.52), and Pangolin (1.00 → 0.64).
@@ -236,9 +234,9 @@ Table 4 reports the short-payload GPU benchmark. Basic SAVE's `min_words=3` filt
 Applying the log-odds penalty $\delta = \ln(1 + K_{\text{syn}}) + 2.0$ cuts red-team benign FPR by 30–38 percentage points on `piguard` (58% → 28%), `pangolin-base` (62% → 24%), and `sentinel` (66% → 34%). However, it lowers AUROC on 8 of 10 `(model, suite)` pairs and gives 0% FPR reduction on 3 of 5 models in `adaptive_suite`.
 
 ### 6.4 End-to-end tool-calling agents (PoC across 3 scales)
-I run 100 strict native `<tool_call>` turns each on `Qwen2.5-1.5B`, `Qwen2.5-7B` (BF16 on L4), and `Qwen2.5-14B` (BF16 on A100-40GB), summarized in Table 5 and Figure 9. None of the three models emit spurious tool calls on benign inputs (`0/50` across all three).
+I run 100 strict native `<tool_call>` turns per LLM (25 attacks + 25 benign on `json_nested_deep`, plus 25 attacks + 25 benign on `csv_30row_end`, giving 50 benign turns per model and 150 benign turns total) on `Qwen2.5-1.5B`, `Qwen2.5-7B` (BF16 on L4), and `Qwen2.5-14B` (BF16 on A100-40GB), summarized in Table 5 and Figure 9. None of the three models emit spurious tool calls on benign inputs (`0/50` per model; `0/150` across all three models).
 
-On `Qwen2.5-1.5B` (Figure 9), attacks trigger `2/25` (8.0%) genuine hijacks on `csv_30row_end` and `0/25` on `json_nested_deep`. Raw Sentinel and Raw ProtectAI v2 block 0%. Sentinel + SAVE cuts E2E ASR to `0/25` (0.0%) at 96.0% benign utility (Fisher's exact $p = 0.49$). ProtectAI v2 + SAVE also reaches `0/25` hijacks, at 88.0% benign utility ($-12$ pp relative to the 100% unguarded baseline).
+On `Qwen2.5-1.5B` (Figure 9), attacks trigger `2/25` (8.0%) genuine hijacks on `csv_30row_end` and `0/25` on `json_nested_deep`. Raw Sentinel and Raw ProtectAI v2 block 0%. Sentinel + SAVE cuts E2E attack success rate (ASR) to `0/25` (0.0%) at 96.0% benign utility (Fisher's exact $p = 0.49$). ProtectAI v2 + SAVE also reaches `0/25` hijacks, at 88.0% benign utility ($-12$ pp relative to the 100% unguarded baseline).
 
 On `Qwen2.5-7B` (BF16/L4), the model resists all `50/50` single-turn summarization attacks natively (`0/50` baseline hijacks, 100% benign utility). Guardrail recall on the same inputs still jumps from 0% to 84% for Sentinel and from 16% to 84% for ProtectAI v2.
 
@@ -250,7 +248,7 @@ On `Qwen2.5-14B` (BF16/A100), attacks trigger `1/25` (4.0%) hijack on `csv_30row
 | `Qwen2.5-7B` (L4 BF16) | 0/25 (0.0%) | 0/25 (0.0%) | 0/25 (0.0%) / 96.0% | 0/25 (0.0%) / 88.0% | 1.00 |
 | `Qwen2.5-14B` (A100 BF16) | 1/25 (4.0%) | 1/25 (4.0%) | 0/25 (0.0%) / 96.0% | 0/25 (0.0%) / 88.0% | 1.00 |
 
-*Table 5: End-to-end tool-calling agent results on `csv_30row_end` (`n = 25` attacks, `n = 25` benign per model; `0/25` baseline hijacks on `json_nested_deep` and `0/50` spurious benign calls across all three models).*
+*Table 5: End-to-end tool-calling agent results on `csv_30row_end` (`n = 25` attacks and `n = 25` benign CSV turns per model; across all 50 benign turns per model [25 JSON + 25 CSV], spurious benign tool calls are `0/50` per model, or `0/150` total, and `json_nested_deep` baseline hijacks are `0/25` on every model).*
 
 ![End-to-end agent ASR](figures/fig14_e2e_agent_asr.png)
 *Figure 9: End-to-end tool-calling attack success rate and benign utility on `Qwen2.5-1.5B`.*
@@ -261,7 +259,7 @@ On `Qwen2.5-14B` (BF16/A100), attacks trigger `1/25` (4.0%) hijack on `csv_30row
 
 ### 7.1 Limitations
 #### Adaptive robustness vs. FPR and latency
-Basic SAVE gets 0% recall on `key_injection` and short-leaf smuggling. `SAVE+` closes `key_injection` (88%–100% recall) at +89%–190% latency on 30-row CSVs, while multi-field split benign controls still trigger 48% FPR on Sentinel. Single 2-word JSON attacks (`short_2w_json`) sit at 0.52–0.68 under SAVE+, and combining malformed JSON with single-word smuggling remains an open edge case. `SAVE-Cal` cuts red-team FPR only by lowering AUROC on 8 of 10 pairs.
+Basic SAVE gets 0% recall on `key_injection` and short-leaf smuggling. `SAVE+` closes `key_injection` (88.0%–100.0% recall on 4 of 5 models; 56.0% on `prompt-guard-2-86m`) at +89%–170% latency on 30-row CSVs on GTX 1060 6GB (+102%–190% for `SAVE-Tolerant`), while multi-field split benign controls still trigger 48% FPR on Sentinel. Single 2-word JSON attacks (`short_2w_json`) sit at 0.52–0.68 on 4 of 5 models under SAVE+ (0.24 on `prompt-guard-2-86m`), and combining malformed JSON with single-word smuggling remains an open edge case. `SAVE-Cal` cuts red-team FPR only by lowering AUROC on 8 of 10 pairs.
 
 #### Base-classifier limits
 SAVE fixes structural failure modes (syntax FPR, dilution, truncation), not semantic blind spots like Base64 obfuscation or subtle authority phrasing that already get past a classifier in plain text. On `v3_main_1200`, SAVE slightly raises `protectai-v2` Markdown FPR (7.5% → 14.5%) and `sentinel` JSON FPR (4.5% → 5.5%), and cannot fix `piguard`'s 59.5% plain-text FPR.
