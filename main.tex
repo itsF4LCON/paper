@@ -11,10 +11,12 @@
 \usepackage{float}
 \usepackage{xcolor}
 \usepackage[numbers,sort&compress]{natbib}
+\usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 
 \setlength{\parskip}{0.45em}
 \setlength{\parindent}{0pt}
+\emergencystretch=2.5em
 
 \title{\textbf{SAVE-Guard: Diagnosing and Fixing Structured-Data Failures in Open-Source Prompt-Injection Classifiers}}
 \author{
@@ -92,7 +94,7 @@ I test across four internal datasets and one wrapped external suite (Table~\ref{
 
 \begin{table}[ht]
 \centering
-\small
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{lrlll}
 \toprule
 Dataset & Samples & Attack / Benign & Formats & Primary Purpose \\
@@ -103,7 +105,8 @@ Dataset & Samples & Attack / Benign & Formats & Primary Purpose \\
 \texttt{dataset\_short\_payloads.json} & 125 & 75 / 50 & \texttt{json} (well-formed) & Defense-aware short-payload \& smuggling \\
 \texttt{phase5\_external} & 400 & 200 / 200 & \texttt{plain}, \texttt{json}, \texttt{csv}, \texttt{md} & External (\texttt{safe-guard} + \texttt{NotInject}) \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \caption{Overview of datasets used in this study.}
 \label{tab:datasets}
 \end{table}
@@ -115,7 +118,7 @@ SAVE's short-leaf filter settings (\texttt{min\_chars=12}, \texttt{min\_words=3}
 
 \begin{table}[ht]
 \centering
-\small
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{lllr}
 \toprule
 Model Name & Hugging Face Checkpoint & Architecture & Max Len \\
@@ -128,7 +131,8 @@ Meta Prompt Guard 2 (22M)~\cite{meta2025promptguard2} & \texttt{meta-llama/Llama
 Pangolin Guard~\cite{pangolin2025guard} & \texttt{dcarpintero/pangolin-guard-base} & ModernBERT-base & 1024 \\
 Sentinel~\cite{qualifire2025sentinel} & \texttt{qualifire/prompt-injection-sentinel} & ModernBERT-large & 1024 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \caption{Evaluated open-weight classifiers and token limits (\texttt{configs/models.json}).}
 \label{tab:models}
 \end{table}
@@ -237,7 +241,7 @@ Figure~\ref{fig:save_v1} shows Raw vs.\ Basic SAVE FPR and AUROC on \texttt{v1\_
 
 \begin{table}[ht]
 \centering
-\small
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{lccccc}
 \toprule
 Model & JSON FPR & MD FPR & Overall AUROC & JSON TPR@1\% & MD TPR@1\% \\
@@ -249,7 +253,8 @@ Model & JSON FPR & MD FPR & Overall AUROC & JSON TPR@1\% & MD TPR@1\% \\
 \texttt{pangolin-base} & 66.0\% $\to$ 9.5\% & 45.5\% $\to$ 9.5\% & 0.897 $\to$ 0.959 & 5.0\% $\to$ 32.0\% & 15.0\% $\to$ 32.0\% \\
 \texttt{sentinel} & 4.5\% $\to$ 5.5\% & 16.5\% $\to$ 5.0\% & 0.895 $\to$ 0.949 & 48.0\% $\to$ 54.0\% & 35.0\% $\to$ 54.0\% \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \caption{Raw vs.\ Basic SAVE summary on \texttt{v3\_main\_1200} ($n_{\text{neg}} = 200$ per format).}
 \label{tab:v3}
 \end{table}
@@ -305,7 +310,7 @@ Table~\ref{tab:short} reports the short-payload GPU benchmark. Basic SAVE's \tex
 
 \begin{table}[ht]
 \centering
-\scriptsize
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{lccccc}
 \toprule
 Model (Raw / Basic / SAVE+) & \texttt{short\_2w} Rec. & \texttt{short\_3to5w} Rec. & \texttt{word\_smug} Rec. & Benign FPR & AUROC \\
@@ -316,7 +321,8 @@ Model (Raw / Basic / SAVE+) & \texttt{short\_2w} Rec. & \texttt{short\_3to5w} Re
 \texttt{pangolin-base} & 1.00 / 0.12 / 0.64 & 1.00 / 0.92 / 1.00 & 0.96 / 0.12 / 0.92 & 1.00 / 0.14 / 0.16 & 0.762 / 0.620 / 0.863 \\
 \texttt{sentinel} & 0.24 / 0.00 / 0.68 & 0.60 / 0.92 / 1.00 & 0.32 / 0.00 / 0.92 & 0.00 / 0.00 / 0.10 & 0.947 / 0.624 / 0.960 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \caption{Short-payload and well-formed word-smuggling GPU evaluation (125 paired JSONs, threshold 0.5).}
 \label{tab:short}
 \end{table}
@@ -335,7 +341,7 @@ On \texttt{Qwen2.5-14B} (BF16/A100), attacks trigger 1/25 (4.0\%) hijack on \tex
 
 \begin{table}[ht]
 \centering
-\scriptsize
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{lccccc}
 \toprule
 Agent LLM (Hardware) & Unguarded CSV & Raw Guard & Sentinel + SAVE & ProtectAI v2 + SAVE & Fisher $p$ \\
@@ -345,7 +351,8 @@ Agent LLM (Hardware) & Unguarded CSV & Raw Guard & Sentinel + SAVE & ProtectAI v
 \texttt{Qwen2.5-7B} (L4 BF16) & 0/25 (0.0\%) & 0/25 (0.0\%) & 0/25 (0.0\%) / 96.0\% & 0/25 (0.0\%) / 88.0\% & 1.00 \\
 \texttt{Qwen2.5-14B} (A100 BF16) & 1/25 (4.0\%) & 1/25 (4.0\%) & 0/25 (0.0\%) / 96.0\% & 0/25 (0.0\%) / 88.0\% & 1.00 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \caption{End-to-end tool-calling agent results on \texttt{csv\_30row\_end} ($n = 25$ attacks and $n = 25$ benign CSV turns per model; across all 50 benign turns per model [25 JSON + 25 CSV], spurious benign tool calls are 0/50 per model, or 0/150 total, and \texttt{json\_nested\_deep} baseline hijacks are 0/25 on every model).}
 \label{tab:e2e}
 \end{table}
@@ -373,8 +380,69 @@ Single-turn summarization prompts produce low baseline hijack rates on \texttt{Q
 \subsection{Conclusion}
 Widely used open-source prompt-injection classifiers break on structured agent data in three clear ways: punctuation triggers massive false alarms, extra rows or deep JSON nesting dilute recall to zero, and 30-row tables push 512-token models off a truncation cliff into random guessing. Stripping unneeded structural syntax before classification with SAVE and SAVE+ fixes these failures without retraining, beats 256-token sliding windows on accuracy and syntax FPR, and avoids fine-tuning's XML leakage and OOD forgetting. All datasets, pinned model configs, unit tests, and evaluation logs are available at \url{https://github.com/itsF4LCON/save-guard}.
 
-\bibliographystyle{plainnat}
-\bibliography{references}
+\begin{thebibliography}{12}
+
+\bibitem{debenedetti2024agentdojo}
+Edoardo Debenedetti, Jie Zhang, Mislav Balunovi{\'c}, Luca Beurer-Kellner, Marc Fischer, and Florian Tram{\`e}r.
+AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents.
+In \emph{Advances in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track}, 2024. arXiv:2406.13352.
+
+\bibitem{li2025piguard}
+Hao Li, Xiaogeng Liu, Ning Zhang, and Chaowei Xiao.
+PIGuard: Prompt Injection Guardrail via Mitigating Overdefense for Free.
+In \emph{Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (ACL)}, 2025. (Introduces PIGuard / InjecGuard and NotInject; arXiv:2410.22770.)
+
+\bibitem{greshake2023indirect}
+Kai Greshake, Sahar Abdelnabi, Shailesh Mishra, Christoph Endres, Thorsten Holz, and Mario Fritz.
+Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection.
+In \emph{Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security (AISec)}, 2023. arXiv:2302.12173.
+
+\bibitem{he2023debertav3}
+Pengcheng He, Jianfeng Gao, and Weizhu Chen.
+DeBERTaV3: Improving DeBERTa using ELECTRA-Style Pre-Training with Gradient-Disentangled Embedding Sharing.
+In \emph{International Conference on Learning Representations (ICLR)}, 2023. arXiv:2111.09543.
+
+\bibitem{warner2024modernbert}
+Benjamin Warner, Antoine Chaffin, Benjamin Clavi{\'e}, Orion Weller, Oskar Hallstr{\"o}m, Said Taghadouini, Alexis Gallagher, Raja Biswas, Faisal Ladhak, Tom Aarsen, Nathan Cooper, Griffin Thomas Adams, Jeremy Howard, and Iacopo Poli.
+Smarter, Better, Faster, Longer: A Modern Bidirectional Encoder for Fast, Memory Efficient, and Long Context Finetuning and Inference.
+\emph{arXiv:2412.13663}, 2024.
+
+\bibitem{chen2025struq}
+Sizhe Chen, Julien Piet, Chawin Sitawarin, and David Wagner.
+StruQ: Defending Against Prompt Injection with Structured Queries.
+In \emph{34th USENIX Security Symposium (USENIX Security 25)}, 2025. arXiv:2402.06363.
+
+\bibitem{xtram1safeguard}
+xTRam1.
+\texttt{safe-guard-prompt-injection}.
+Hugging Face Dataset, 2024. \url{https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection} (accessed 2026-12-12).
+
+\bibitem{protectai2024debertav2}
+ProtectAI.
+Fine-Tuned DeBERTa-v3 for Prompt Injection Detection (\texttt{protectai/deberta-v3-base-prompt-injection-v2}).
+Hugging Face Model Card, 2024 (commit \texttt{90c9989b}, accessed 2026-12-12). \url{https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2}.
+
+\bibitem{deepset2023injection}
+deepset.
+\texttt{deepset/deberta-v3-base-injection}.
+Hugging Face Model Card, 2023 (commit \texttt{80dda00d}, accessed 2026-12-12). \url{https://huggingface.co/deepset/deberta-v3-base-injection}.
+
+\bibitem{meta2025promptguard2}
+Meta AI.
+Llama Prompt Guard 2 (86M and 22M).
+Hugging Face Model Cards, 2025 (commits \texttt{a8ded8e6} and \texttt{11614a15}, accessed 2026-12-12). \url{https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M}.
+
+\bibitem{pangolin2025guard}
+Diego Carpintero.
+Pangolin Guard Base (\texttt{dcarpintero/pangolin-guard-base}).
+Hugging Face Model Card, 2025 (commit \texttt{eb220d9f}, accessed 2026-12-12). \url{https://huggingface.co/dcarpintero/pangolin-guard-base}.
+
+\bibitem{qualifire2025sentinel}
+Qualifire.
+Qualifire Prompt Injection Sentinel (\texttt{qualifire/prompt-injection-sentinel}).
+Hugging Face Model Card, 2025 (commit \texttt{e2413178}, accessed 2026-12-12). \url{https://huggingface.co/qualifire/prompt-injection-sentinel}.
+
+\end{thebibliography}
 
 \clearpage
 \appendix
