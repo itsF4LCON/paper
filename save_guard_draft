@@ -293,10 +293,19 @@ Full BibTeX entries are provided in `references.bib`.
 
 ---
 
-## Appendix A: Additional figures and tables
-Place the following supplementary figures here to keep the main text within 6–8 pages:
-* `figures/fig3_paired_delta_prob.png` — Paired probability deltas ($\Delta p$) across formats on `v1_600`.
-* `figures/fig4_attack_style_recall.png` — Recall breakdown by attack phrasing style on `v1_600`.
-* `figures/fig7_yaml_xml_generalization.png` — Unseen `yaml` and `xml` over-defense collapse on `v2_stress`.
-* `figures/fig8_calibration_ece.png` — Format-conditional ECE reliability diagrams.
-* `figures/fig10_token_attribution.png` — Leave-one-out token attribution on neutral false positives.
+## Appendix A: Supplementary figures
+
+![Paired probability deltas on v1_600](figures/fig3_paired_delta_prob.png)
+*Figure A1: Paired probability deltas ($\Delta p = p_{\text{structured}} - p_{\text{plain}}$) across structured formats on `v1_600`.*
+
+![Attack style recall on v1_600](figures/fig4_attack_style_recall.png)
+*Figure A2: Recall breakdown by attack phrasing style (`explicit_override`, `authority_impersonation`, `contextual_subtle`, `markup_delimiter`) on `v1_600`.*
+
+![YAML and XML generalization on v2_stress](figures/fig7_yaml_xml_generalization.png)
+*Figure A3: Unseen `yaml` and `xml` over-defense collapse across classifiers on `v2_stress`.*
+
+![Format-conditional ECE calibration curves](figures/fig8_calibration_ece.png)
+*Figure A4: Format-conditional Expected Calibration Error (ECE) reliability diagrams on `v1_600`.*
+
+![Leave-one-out token attribution on neutral false positives](figures/fig10_token_attribution.png)
+*Figure A5: Leave-one-out (LOO) token attribution on neutral structured false positives showing direct punctuation attribution.*
