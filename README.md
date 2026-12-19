@@ -3,6 +3,7 @@
 **Author:** Ran Geerts  
 **Affiliation:** Independent Researcher  
 **Contact:** rangeerts@proton.me  
+**Preprint (Zenodo DOI):** [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25401127.svg)](https://doi.org/10.5281/zenodo.25401127)  
 **Code & Benchmark Repo:** https://github.com/itsF4LCON/save-guard
 
 ## Contents
